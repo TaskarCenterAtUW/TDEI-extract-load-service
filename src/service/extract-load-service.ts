@@ -56,7 +56,6 @@ export class ExtractLoadService {
     ): Promise<void> {
         // Stream once: insert features batch-by-batch while collecting root header pairs for the final metadata update.
         const header: Record<string, any> = {};
-        let extFileId: number | undefined;
 
         const utf8Decode = new Transform({
             transform(chunk: Buffer, _enc, cb) {
@@ -75,13 +74,24 @@ export class ExtractLoadService {
         const entryPath = entry.path ?? '';
         const fileName = path.basename(entryPath);
         const routeKind =
-            fileName.endsWith('nodes.geojson') ? 'nodes' :
-                fileName.endsWith('edges.geojson') ? 'edges' :
-                    fileName.endsWith('points.geojson') ? 'points' :
-                        fileName.endsWith('lines.geojson') ? 'lines' :
-                            fileName.endsWith('polygons.geojson') ? 'polygons' :
-                                fileName.endsWith('zones.geojson') ? 'zones' :
+            fileName.endsWith('.nodes.geojson') ? 'nodes' :
+                fileName.endsWith('.edges.geojson') ? 'edges' :
+                    fileName.endsWith('.points.geojson') ? 'points' :
+                        fileName.endsWith('.lines.geojson') ? 'lines' :
+                            fileName.endsWith('.polygons.geojson') ? 'polygons' :
+                                fileName.endsWith('.zones.geojson') ? 'zones' :
                                     'extension';
+
+        // Extension files are deprecated — discard non-standard GeoJSON and continue.
+        if (routeKind === 'extension') {
+            console.log(`[GeoJSON] discarding non-standard file: ${entryPath}`);
+            if (typeof (entry as any).autodrain === 'function') {
+                (entry as any).autodrain();
+            } else if (typeof (entry as any).resume === 'function') {
+                (entry as any).resume();
+            }
+            return;
+        }
 
         const route: {
             meta: () => Promise<void>;
@@ -117,14 +127,6 @@ export class ExtractLoadService {
                     return {
                         meta: () => this.updateAdditionalFileData(header, 'zone_info', tdei_dataset_id, client),
                         insert: (features) => this.bulkInsertZones(client, tdei_dataset_id, user_id, { ...header, features }),
-                    };
-                case 'extension':
-                default:
-                    return {
-                        meta: async () => {
-                            extFileId = await this.updateExtensionFileData(header, tdei_dataset_id, user_id, entry.path, client);
-                        },
-                        insert: (features) => this.bulkInsertExtension(client, tdei_dataset_id, user_id, { ...header, features }, entry, extFileId),
                     };
             }
         })();
@@ -230,9 +232,7 @@ export class ExtractLoadService {
 
         console.log(`[GeoJSON] pipeline end: ${entryPath}, sawAnyBatch=${sawAnyBatch}, batches=${batchCount}`);
         if (!sawAnyBatch) await route.insert([]);
-        if (routeKind !== 'extension') {
-            await route.meta();
-        }
+        await route.meta();
     }
 
     /**

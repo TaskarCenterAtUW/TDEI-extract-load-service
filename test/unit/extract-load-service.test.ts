@@ -117,12 +117,12 @@ describe('ExtractLoadService', () => {
             (unzipper.Parse as jest.Mock).mockReturnValue(mockUnzipStream);
 
             // Push the mock entry to the unzip stream
-            mockUnzipStream.push(getMockEntry("edges.geojson"));
-            mockUnzipStream.push(getMockEntry("nodes.geojson"));
-            mockUnzipStream.push(getMockEntry("points.geojson"));
-            mockUnzipStream.push(getMockEntry("lines.geojson"));
-            mockUnzipStream.push(getMockEntry("polygons.geojson"));
-            mockUnzipStream.push(getMockEntry("zones.geojson"));
+            mockUnzipStream.push(getMockEntry("osw.edges.geojson"));
+            mockUnzipStream.push(getMockEntry("osw.nodes.geojson"));
+            mockUnzipStream.push(getMockEntry("osw.points.geojson"));
+            mockUnzipStream.push(getMockEntry("osw.lines.geojson"));
+            mockUnzipStream.push(getMockEntry("osw.polygons.geojson"));
+            mockUnzipStream.push(getMockEntry("osw.zones.geojson"));
             //Add more entries with different file names
 
             mockUnzipStream.push(null); // End the stream
@@ -297,8 +297,6 @@ describe('ExtractLoadService', () => {
             ['osw.lines.geojson', 'bulkInsertLines'],
             ['osw.polygons.geojson', 'bulkInsertPolygons'],
             ['osw.zones.geojson', 'bulkInsertZones'],
-            ['osw.nodes_v2.geojson', 'bulkInsertExtension'],
-            ['my_edges_folder/custom.geojson', 'bulkInsertExtension'],
         ])('should route %s to %s based on file name suffix only', async (entryPath, expectedInsert) => {
             const client = {} as any;
             const entry: any = new PassThrough();
@@ -306,7 +304,6 @@ describe('ExtractLoadService', () => {
             entry.path = entryPath;
 
             jest.spyOn(extractLoadService, 'updateAdditionalFileData').mockResolvedValue(undefined);
-            jest.spyOn(extractLoadService, 'updateExtensionFileData').mockResolvedValue(1);
             const inserts = ['bulkInsertNodes', 'bulkInsertEdges', 'bulkInsertPoints', 'bulkInsertLines', 'bulkInsertPolygons', 'bulkInsertZones', 'bulkInsertExtension']
                 .map((name) => [name, jest.spyOn(extractLoadService as any, name).mockResolvedValue(undefined)] as const);
 
@@ -319,11 +316,29 @@ describe('ExtractLoadService', () => {
             }
         });
 
+        it.each([
+            'osw.nodes_v2.geojson',
+            'my_edges_folder/custom.geojson',
+        ])('should discard non-standard GeoJSON file %s', async (entryPath) => {
+            const client = {} as any;
+            const entry: any = new PassThrough();
+            entry.type = 'File';
+            entry.path = entryPath;
+            entry.autodrain = jest.fn();
+
+            const bulkInsertExtension = jest.spyOn(extractLoadService as any, 'bulkInsertExtension').mockResolvedValue(undefined);
+
+            await (extractLoadService as any).processGeoJsonZipEntry(client, entry, 'dataset123', 'user123');
+
+            expect(entry.autodrain).toHaveBeenCalled();
+            expect(bulkInsertExtension).not.toHaveBeenCalled();
+        });
+
         it('should collect root header fields even when they appear after features', async () => {
             const client = {} as any;
             const entry: any = new PassThrough();
             entry.type = 'File';
-            entry.path = 'edges.geojson';
+            entry.path = 'osw.edges.geojson';
 
             const updateAdditionalFileData = jest.spyOn(extractLoadService, 'updateAdditionalFileData').mockResolvedValue(undefined);
             const bulkInsertEdges = jest.spyOn(extractLoadService, 'bulkInsertEdges').mockResolvedValue(undefined);
@@ -358,7 +373,7 @@ describe('ExtractLoadService', () => {
                 const client = {} as any;
                 const entry: any = new PassThrough();
                 entry.type = 'File';
-                entry.path = 'edges.geojson';
+                entry.path = 'osw.edges.geojson';
 
                 const updateAdditionalFileData = jest.spyOn(extractLoadService, 'updateAdditionalFileData').mockResolvedValue(undefined);
                 const bulkInsertEdges = jest.spyOn(extractLoadService, 'bulkInsertEdges').mockResolvedValue(undefined);
